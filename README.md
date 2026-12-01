@@ -1,6 +1,6 @@
 # Acervo Discos — LPs & 78rpm
 
-Aplicativo mobile em **React Native + Expo (SDK 58)** para explorar acervos históricos de discos **LP** e **78rpm** por meio da API pública do **Archive.org**, com persistência local de favoritos em **SQLite** e suporte a consulta *offline* dos discos salvos.
+Aplicativo mobile em **React Native + Expo (SDK 58)** para explorar acervos históricos e discografias de discos **LP** e **78rpm** por meio das APIs públicas do **Archive.org** e **Deezer**, com persistência local de favoritos em **SQLite** e suporte a consulta *offline* dos discos salvos.
 
 > Projeto desenvolvido como Trabalho Final da disciplina de **Desenvolvimento Mobile** — **Análise e Desenvolvimento de Sistemas (FIPP / Unoeste)**.
 
@@ -9,8 +9,8 @@ Aplicativo mobile em **React Native + Expo (SDK 58)** para explorar acervos hist
 ## Funcionalidades
 
 - **Catálogo online (`TelaCatalogo`)**
-  - Listagem em `FlatList` com capas, título, artista, ano e etiqueta de formato (`LP` ou `78rpm`).
-  - Busca por texto com sanitização de operadores Lucene reservados (`AND`, `OR`, `NOT`, `TO`) para evitar falhas de consulta no Archive.org.
+  - Listagem em `FlatList` com capas, título, artista, ano, etiqueta de formato (`LP` ou `78rpm`) e paginação contínua ao rolar a lista.
+  - Busca ampla combinando gravações históricas do **Archive.org** (sem trava restritiva na pesquisa) e discografias completas via API pública do **Deezer**, com sanitização de operadores Lucene reservados (`AND`, `OR`, `NOT`, `TO`).
   - Filtro rápido por formato (**Todos**, **LP** e **78rpm** — incluindo a coleção histórica *George Blood*).
   - *Pull-to-refresh* e estados dedicados de carregamento, lista vazia e erro com botão para tentar novamente.
 - **Detalhes do disco (`TelaDetalhes`)**
@@ -31,9 +31,9 @@ Aplicativo mobile em **React Native + Expo (SDK 58)** para explorar acervos hist
 | Framework Mobile | React Native `0.88.1` + Expo `^58.1.0` (React `19.3.0`, JavaScript) |
 | Navegação | React Navigation 7 (`native-stack` + `bottom-tabs`) |
 | Banco Local | `expo-sqlite` (`~58.0.18`) |
-| API Externa | Archive.org (`advancedsearch.php`, `/metadata/<id>`, `/services/img/<id>`) |
+| APIs Externas | Archive.org (`advancedsearch.php`, `/metadata/<id>`, `/services/img/<id>`) + Deezer Public API (`/search/album`, `/album/<id>`) |
 | Ícones e Layout | `@expo/vector-icons` (`Ionicons`), `react-native-safe-area-context` |
-| Testes | `node --test` com mocks de módulo + testes de integração real no Archive.org |
+| Testes | `node --test` com mocks de módulo + testes de integração real (Archive.org e Deezer) |
 
 ---
 

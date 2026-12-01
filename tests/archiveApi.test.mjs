@@ -4,12 +4,15 @@ import {
   FORMATOS,
   buscarDetalhesDisco,
   buscarDiscos,
+  buscarDiscosPaginado,
   classificarFormato,
   extrairAno,
   extrairFaixas,
   limparHtml,
   montarUrlBusca,
+  montarUrlBuscaDeezer,
   normalizarItemBusca,
+  normalizarItemDeezer,
   normalizarTexto,
   obterUrlCapa,
   sanitizarTermoBusca,
@@ -30,13 +33,21 @@ test('montarUrlBusca monta query correta para Todos, LP e 78rpm com e sem termo'
   assert.match(urlTodos.searchParams.get('q'), /collection:georgeblood/);
   assert.match(urlTodos.searchParams.get('q'), /subject:LP OR subject:Vinyl/);
 
+  const urlTodosBusca = new URL(montarUrlBusca({ termo: 'tiao carreiro', formato: FORMATOS.TODOS }));
+  assert.equal(urlTodosBusca.searchParams.get('q'), '(tiao carreiro) AND (mediatype:audio)');
+
   const urlLP = new URL(montarUrlBusca({ termo: '  "Tom Jobim"  ', formato: FORMATOS.LP, pagina: 2, linhas: 10 }));
   assert.equal(urlLP.searchParams.get('rows'), '10');
   assert.equal(urlLP.searchParams.get('page'), '2');
   assert.match(urlLP.searchParams.get('q'), /^\(Tom Jobim\) AND \(\(subject:LP/);
 
   const url78 = new URL(montarUrlBusca({ termo: 'caruso: (1910)', formato: FORMATOS.RPM_78 }));
-  assert.match(url78.searchParams.get('q'), /^\(caruso 1910\) AND \(collection:georgeblood/);
+  assert.match(url78.searchParams.get('q'), /^\(caruso 1910\) AND \(\(collection:georgeblood/);
+
+  const urlDeezer = new URL(montarUrlBuscaDeezer({ termo: 'ze carreiro', pagina: 2, linhas: 25 }));
+  assert.equal(urlDeezer.searchParams.get('q'), 'ze carreiro');
+  assert.equal(urlDeezer.searchParams.get('index'), '25');
+  assert.equal(urlDeezer.searchParams.get('limit'), '25');
 
   assert.deepEqual(urlTodos.searchParams.getAll('fl[]'), [
     'identifier',
@@ -71,7 +82,7 @@ test('normalizarTexto, limparHtml, extrairAno e classificarFormato tratam arrays
   assert.equal(classificarFormato(null, null), FORMATOS.LP);
 });
 
-test('normalizarItemBusca normaliza campos ausentes e arrays', () => {
+test('normalizarItemBusca e normalizarItemDeezer normalizam campos ausentes e arrays', () => {
   const itemVazio = normalizarItemBusca({});
   assert.deepEqual(itemVazio, {
     codigo_api: '',
@@ -102,6 +113,18 @@ test('normalizarItemBusca normaliza campos ausentes e arrays', () => {
   assert.equal(itemCompleto.formato, FORMATOS.LP);
   assert.equal(itemCompleto.imagem, 'https://archive.org/services/img/lp_teste_01');
   assert.equal(itemCompleto.descricao, 'Álbum & clássico');
+
+  const itemDeezer = normalizarItemDeezer({
+    id: 1423053,
+    title: 'Luar Do Sertão',
+    artist: { name: 'Zé Carreiro E Carreirinho' },
+    cover_big: 'https://cdn-images.dzcdn.net/cover.jpg',
+    nb_tracks: 14,
+  });
+  assert.equal(itemDeezer.codigo_api, 'deezer:1423053');
+  assert.equal(itemDeezer.artista, 'Zé Carreiro E Carreirinho');
+  assert.equal(itemDeezer.formato, FORMATOS.LP);
+  assert.equal(normalizarItemDeezer(null), null);
 });
 
 test('extrairFaixas deduplica formatos mantendo mp3 e formata duração', () => {
@@ -154,13 +177,28 @@ test('buscarDiscos e buscarDetalhesDisco tratam erro de rede, HTTP 404/500 e pay
   }
 });
 
-test('Integração real: advancedsearch.php, metadata e capa no Archive.org', async () => {
+test('Integração real: Archive.org, busca ampla brasileira (Tião Carreiro e Zé Carreiro e Carreirinho) e paginação', async () => {
   const todos = await buscarDiscos({ formato: FORMATOS.TODOS, linhas: 3 });
   assert.ok(Array.isArray(todos) && todos.length > 0, 'Busca Todos deve retornar resultados');
   assert.ok(todos[0].codigo_api, 'Primeiro item deve ter codigo_api');
 
-  const lps = await buscarDiscos({ termo: 'Miles Davis', formato: FORMATOS.LP, linhas: 3 });
-  assert.ok(Array.isArray(lps) && lps.length > 0, 'Busca LP por Miles Davis deve retornar resultados');
+  const tiao = await buscarDiscosPaginado({ termo: 'tiao carreiro', formato: FORMATOS.TODOS, linhas: 10 });
+  assert.ok(tiao.itens.length > 0, 'Busca por tiao carreiro deve retornar resultados');
+  assert.ok(tiao.total > 10, 'Deve indicar total maior que 10 para paginar');
+  assert.equal(tiao.temMais, true);
+
+  const zeCarreiro = await buscarDiscosPaginado({
+    termo: 'ze carreiro e carreirinho',
+    formato: FORMATOS.TODOS,
+    linhas: 10,
+  });
+  assert.ok(zeCarreiro.itens.length > 0, 'Busca por ze carreiro e carreirinho deve retornar resultados');
+  const itemDeezer = zeCarreiro.itens.find((i) => i.codigo_api.startsWith('deezer:'));
+  assert.ok(itemDeezer, 'Deve retornar álbuns do Deezer para Zé Carreiro e Carreirinho');
+
+  const detalhesDeezer = await buscarDetalhesDisco(itemDeezer.codigo_api);
+  assert.equal(detalhesDeezer.codigo_api, itemDeezer.codigo_api);
+  assert.ok(Array.isArray(detalhesDeezer.faixas) && detalhesDeezer.faixas.length > 0, 'Álbum do Deezer deve trazer faixas');
 
   const especiais = await buscarDiscos({
     termo: 'jazz "blue" (1930) + - : * ?',
@@ -169,10 +207,10 @@ test('Integração real: advancedsearch.php, metadata e capa no Archive.org', as
   });
   assert.ok(Array.isArray(especiais), 'Busca com caracteres especiais não deve lançar erro HTTP/Lucene');
 
-  const detalhes = await buscarDetalhesDisco(todos[0].codigo_api);
-  assert.equal(detalhes.codigo_api, todos[0].codigo_api);
-  assert.ok(typeof detalhes.descricao === 'string' && detalhes.descricao.length > 0);
-  assert.ok(Array.isArray(detalhes.faixas));
+  const detalhesArchive = await buscarDetalhesDisco(todos[0].codigo_api);
+  assert.equal(detalhesArchive.codigo_api, todos[0].codigo_api);
+  assert.ok(typeof detalhesArchive.descricao === 'string' && detalhesArchive.descricao.length > 0);
+  assert.ok(Array.isArray(detalhesArchive.faixas));
 
   const urlCapa = obterUrlCapa(todos[0].codigo_api);
   const respCapa = await fetch(urlCapa, { method: 'GET', redirect: 'follow' });

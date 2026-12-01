@@ -1,6 +1,9 @@
 const ARCHIVE_SEARCH_URL = 'https://archive.org/advancedsearch.php';
 const ARCHIVE_METADATA_URL = 'https://archive.org/metadata';
 const ARCHIVE_IMAGE_URL = 'https://archive.org/services/img';
+const DEEZER_SEARCH_URL = 'https://api.deezer.com/search/album';
+const DEEZER_ALBUM_URL = 'https://api.deezer.com/album';
+const PREFIXO_DEEZER = 'deezer:';
 
 export const FORMATOS = {
   TODOS: 'Todos',
@@ -8,10 +11,21 @@ export const FORMATOS = {
   RPM_78: '78rpm',
 };
 
-const FILTROS_QUERY = {
-  [FORMATOS.RPM_78]: 'collection:georgeblood AND mediatype:audio',
-  [FORMATOS.LP]: '(subject:LP OR subject:Vinyl OR subject:"Long-playing") AND mediatype:audio',
-  [FORMATOS.TODOS]: '((collection:georgeblood) OR (subject:LP OR subject:Vinyl)) AND mediatype:audio',
+const FILTROS_VITRINE = {
+  [FORMATOS.RPM_78]:
+    '(collection:georgeblood OR collection:78rpm OR subject:78rpm OR subject:"78 rpm") AND mediatype:audio',
+  [FORMATOS.LP]:
+    '(subject:LP OR subject:Vinyl OR subject:Vinil OR subject:"Long-playing") AND mediatype:audio',
+  [FORMATOS.TODOS]:
+    '((collection:georgeblood OR collection:78rpm OR subject:78rpm) OR (subject:LP OR subject:Vinyl OR subject:Vinil)) AND mediatype:audio',
+};
+
+const FILTROS_BUSCA = {
+  [FORMATOS.RPM_78]:
+    '(collection:georgeblood OR collection:78rpm OR subject:78rpm OR subject:"78 rpm" OR "78 rpm" OR "78rpm") AND mediatype:audio',
+  [FORMATOS.LP]:
+    '(subject:LP OR subject:Vinyl OR subject:Vinil OR subject:"Long-playing" OR collection:hifidelity OR "LP" OR "vinil" OR "vinyl") AND mediatype:audio',
+  [FORMATOS.TODOS]: 'mediatype:audio',
 };
 
 const CAMPOS_BUSCA = [
@@ -108,6 +122,7 @@ export function classificarFormato(colecao, assunto) {
 
   if (
     textoColecao.includes('georgeblood') ||
+    textoColecao.includes('78rpm') ||
     textoAssunto.includes('78rpm') ||
     textoAssunto.includes('78 rpm')
   ) {
@@ -133,8 +148,9 @@ export function sanitizarTermoBusca(termo) {
  * Monta a URL de busca avançada do Archive.org com parâmetros fl[] repetidos.
  */
 export function montarUrlBusca({ termo = '', formato = FORMATOS.TODOS, pagina = 1, linhas = 25 } = {}) {
-  const filtroBase = FILTROS_QUERY[formato] || FILTROS_QUERY[FORMATOS.TODOS];
   const termoLimpo = sanitizarTermoBusca(termo);
+  const mapaFiltros = termoLimpo ? FILTROS_BUSCA : FILTROS_VITRINE;
+  const filtroBase = mapaFiltros[formato] || mapaFiltros[FORMATOS.TODOS];
   const query = termoLimpo ? `(${termoLimpo}) AND (${filtroBase})` : filtroBase;
 
   const params = [
@@ -146,6 +162,14 @@ export function montarUrlBusca({ termo = '', formato = FORMATOS.TODOS, pagina = 
   ];
 
   return `${ARCHIVE_SEARCH_URL}?${params.join('&')}`;
+}
+
+/**
+ * Monta a URL de busca de álbuns na API pública do Deezer.
+ */
+export function montarUrlBuscaDeezer({ termo = '', pagina = 1, linhas = 25 } = {}) {
+  const index = Math.max(0, (pagina - 1) * linhas);
+  return `${DEEZER_SEARCH_URL}?q=${encodeURIComponent(termo)}&index=${index}&limit=${linhas}`;
 }
 
 export function obterUrlCapa(identifier) {
@@ -180,17 +204,39 @@ export function normalizarItemBusca(doc) {
 }
 
 /**
- * Busca discos na API pública do Archive.org.
+ * Converte um álbum da API pública do Deezer para o modelo do app.
  */
-export async function buscarDiscos({
-  termo = '',
-  formato = FORMATOS.TODOS,
-  pagina = 1,
-  linhas = 25,
-  signal,
-} = {}) {
+export function normalizarItemDeezer(album) {
+  const id = album?.id;
+  if (!id) return null;
+
+  return {
+    codigo_api: `${PREFIXO_DEEZER}${id}`,
+    titulo: normalizarTexto(album.title) || 'Título desconhecido',
+    artista: normalizarTexto(album.artist?.name) || 'Artista desconhecido',
+    formato: FORMATOS.LP,
+    ano: extrairAno(album.release_date),
+    imagem: album.cover_big || album.cover_medium || album.cover || '',
+    colecao: 'Deezer',
+    assunto: album.record_type || 'album',
+    descricao: album.nb_tracks ? `${album.nb_tracks} faixas no catálogo Deezer.` : '',
+  };
+}
+
+async function fetchComRetryTimeout(url, signal) {
+  try {
+    return await fetch(url, signal ? { signal } : undefined);
+  } catch (erro) {
+    if (!signal?.aborted && erro?.cause?.code === 'UND_ERR_CONNECT_TIMEOUT') {
+      return fetch(url, signal ? { signal } : undefined);
+    }
+    throw erro;
+  }
+}
+
+async function consultarArchiveOrg({ termo, formato, pagina, linhas, signal }) {
   const url = montarUrlBusca({ termo, formato, pagina, linhas });
-  const resposta = await fetch(url, signal ? { signal } : undefined);
+  const resposta = await fetchComRetryTimeout(url, signal);
 
   if (!resposta.ok) {
     throw new Error(`Erro HTTP ${resposta.status} ao consultar o Archive.org.`);
@@ -202,9 +248,90 @@ export async function buscarDiscos({
     throw new Error('Resposta inesperada da API do Archive.org.');
   }
 
-  return docs
-    .map(normalizarItemBusca)
-    .filter((item) => Boolean(item.codigo_api));
+  const total = Number(dados?.response?.numFound) || 0;
+  const itens = docs.map(normalizarItemBusca).filter((item) => Boolean(item.codigo_api));
+
+  return {
+    itens,
+    total,
+    temMais: pagina * linhas < total && itens.length > 0,
+  };
+}
+
+async function consultarDeezer({ termo, pagina, linhas, signal }) {
+  const url = montarUrlBuscaDeezer({ termo, pagina, linhas });
+  const resposta = await fetchComRetryTimeout(url, signal);
+
+  if (!resposta.ok) {
+    throw new Error(`Erro HTTP ${resposta.status} ao consultar o Deezer.`);
+  }
+
+  const dados = await resposta.json();
+  if (dados?.error || !Array.isArray(dados?.data)) {
+    throw new Error(dados?.error?.message || 'Resposta inesperada da API do Deezer.');
+  }
+
+  const total = Number(dados.total) || 0;
+  const itens = dados.data.map(normalizarItemDeezer).filter(Boolean);
+
+  return {
+    itens,
+    total,
+    temMais: Boolean(dados.next) || (pagina * linhas < total && itens.length > 0),
+  };
+}
+
+/**
+ * Busca discos com paginação, combinando Archive.org e Deezer quando há termo de pesquisa.
+ */
+export async function buscarDiscosPaginado({
+  termo = '',
+  formato = FORMATOS.TODOS,
+  pagina = 1,
+  linhas = 25,
+  signal,
+} = {}) {
+  const termoLimpo = sanitizarTermoBusca(termo);
+  const usarDeezer = Boolean(termoLimpo) && formato !== FORMATOS.RPM_78;
+
+  if (!usarDeezer) {
+    return consultarArchiveOrg({ termo, formato, pagina, linhas, signal });
+  }
+
+  const [resArchive, resDeezer] = await Promise.allSettled([
+    consultarArchiveOrg({ termo, formato, pagina, linhas, signal }),
+    consultarDeezer({ termo: termoLimpo, pagina, linhas, signal }),
+  ]);
+
+  if (resArchive.status === 'rejected' && resDeezer.status === 'rejected') {
+    throw resArchive.reason;
+  }
+
+  const archiveOk = resArchive.status === 'fulfilled' ? resArchive.value : { itens: [], total: 0, temMais: false };
+  const deezerOk = resDeezer.status === 'fulfilled' ? resDeezer.value : { itens: [], total: 0, temMais: false };
+
+  const vistos = new Set();
+  const itens = [];
+  for (const item of [...archiveOk.itens, ...deezerOk.itens]) {
+    if (!vistos.has(item.codigo_api)) {
+      vistos.add(item.codigo_api);
+      itens.push(item);
+    }
+  }
+
+  return {
+    itens,
+    total: archiveOk.total + deezerOk.total,
+    temMais: archiveOk.temMais || deezerOk.temMais,
+  };
+}
+
+/**
+ * Busca discos retornando diretamente a lista de itens (atalho compatível).
+ */
+export async function buscarDiscos(opcoes = {}) {
+  const { itens } = await buscarDiscosPaginado(opcoes);
+  return itens;
 }
 
 function formatarDuracao(segundosBrutos) {
@@ -256,16 +383,58 @@ export function extrairFaixas(files) {
   }));
 }
 
+async function buscarDetalhesDeezer(codigoApi, { signal } = {}) {
+  const albumId = codigoApi.slice(PREFIXO_DEEZER.length);
+  const url = `${DEEZER_ALBUM_URL}/${encodeURIComponent(albumId)}`;
+  const resposta = await fetchComRetryTimeout(url, signal);
+
+  if (!resposta.ok) {
+    throw new Error(`Erro HTTP ${resposta.status} ao carregar detalhes do disco.`);
+  }
+
+  const dados = await resposta.json();
+  if (dados?.error || !dados?.id) {
+    throw new Error(dados?.error?.message || 'Disco não encontrado no catálogo.');
+  }
+
+  const generos = normalizarTexto((dados.genres?.data || []).map((g) => g.name));
+  const faixas = (dados.tracks?.data || []).map((t) => ({
+    nome: normalizarTexto(t.title) || 'Faixa sem título',
+    duracao: formatarDuracao(t.duration),
+    arquivo: String(t.id || ''),
+  }));
+
+  return {
+    codigo_api: codigoApi,
+    titulo: normalizarTexto(dados.title) || 'Título desconhecido',
+    artista: normalizarTexto(dados.artist?.name) || 'Artista desconhecido',
+    ano: extrairAno(dados.release_date),
+    formato: FORMATOS.LP,
+    seloOuColecao: normalizarTexto(dados.label) || generos || 'Deezer',
+    descricao: [
+      generos ? `Gênero: ${generos}.` : '',
+      faixas.length ? `Álbum com ${faixas.length} faixas catalogadas via Deezer.` : '',
+    ]
+      .filter(Boolean)
+      .join(' ') || 'Álbum catalogado via API pública Deezer.',
+    faixas,
+  };
+}
+
 /**
- * Busca os metadados completos de um disco em /metadata/<identifier>.
+ * Busca os metadados completos de um disco no Archive.org ou no Deezer.
  */
 export async function buscarDetalhesDisco(identifier, { signal } = {}) {
   if (!identifier) {
     throw new Error('Identificador do disco não informado.');
   }
 
+  if (identifier.startsWith(PREFIXO_DEEZER)) {
+    return buscarDetalhesDeezer(identifier, { signal });
+  }
+
   const url = `${ARCHIVE_METADATA_URL}/${encodeURIComponent(identifier)}`;
-  const resposta = await fetch(url, signal ? { signal } : undefined);
+  const resposta = await fetchComRetryTimeout(url, signal);
 
   if (!resposta.ok) {
     throw new Error(`Erro HTTP ${resposta.status} ao carregar detalhes do disco.`);

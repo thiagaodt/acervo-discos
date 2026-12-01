@@ -11,61 +11,98 @@ import BarraBusca from '../componentes/BarraBusca';
 import CardDisco from '../componentes/CardDisco';
 import EstadoLista from '../componentes/EstadoLista';
 import SeletorFormato from '../componentes/SeletorFormato';
-import { FORMATOS, buscarDiscos } from '../services/archiveApi';
+import { FORMATOS, buscarDiscosPaginado } from '../services/archiveApi';
 
 export default function TelaCatalogo({ navigation }) {
   const [termoDigitado, setTermoDigitado] = useState('');
   const [termoAplicado, setTermoAplicado] = useState('');
   const [formatoAtivo, setFormatoAtivo] = useState(FORMATOS.TODOS);
   const [discos, setDiscos] = useState([]);
+  const [totalResultados, setTotalResultados] = useState(0);
+  const [temMais, setTemMais] = useState(false);
   const [carregando, setCarregando] = useState(true);
   const [atualizando, setAtualizando] = useState(false);
+  const [carregandoMais, setCarregandoMais] = useState(false);
   const [erro, setErro] = useState('');
 
   const reqIdRef = useRef(0);
+  const paginaRef = useRef(1);
+  const carregandoMaisRef = useRef(false);
   const abortControllerRef = useRef(null);
 
-  const carregarDiscos = useCallback(async (termo, formato, { pullToRefresh = false } = {}) => {
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-    }
-
-    const controller = new AbortController();
-    abortControllerRef.current = controller;
-    const reqId = ++reqIdRef.current;
-
-    if (pullToRefresh) {
-      setAtualizando(true);
-    } else {
-      setCarregando(true);
-    }
-    setErro('');
-
-    try {
-      const resultados = await buscarDiscos({
-        termo,
-        formato,
-        pagina: 1,
-        linhas: 25,
-        signal: controller.signal,
-      });
-
-      if (reqId !== reqIdRef.current) return;
-      setDiscos(resultados);
-    } catch (e) {
-      if (e?.name === 'AbortError' || reqId !== reqIdRef.current) return;
-      setErro(e?.message || 'Não foi possível carregar o catálogo.');
-      setDiscos([]);
-    } finally {
-      if (reqId === reqIdRef.current) {
-        setCarregando(false);
-        setAtualizando(false);
+  const carregarDiscos = useCallback(
+    async (termo, formato, { pullToRefresh = false, pagina = 1, acrescentar = false } = {}) => {
+      if (acrescentar) {
+        if (carregandoMaisRef.current) return;
+        carregandoMaisRef.current = true;
+        setCarregandoMais(true);
+      } else {
+        if (abortControllerRef.current) {
+          abortControllerRef.current.abort();
+        }
+        carregandoMaisRef.current = false;
+        setCarregandoMais(false);
+        if (pullToRefresh) {
+          setAtualizando(true);
+        } else {
+          setCarregando(true);
+        }
+        setErro('');
       }
-    }
-  }, []);
+
+      const controller = new AbortController();
+      if (!acrescentar) {
+        abortControllerRef.current = controller;
+      }
+      const reqId = acrescentar ? reqIdRef.current : ++reqIdRef.current;
+
+      try {
+        const { itens, total, temMais: mais } = await buscarDiscosPaginado({
+          termo,
+          formato,
+          pagina,
+          linhas: 25,
+          signal: controller.signal,
+        });
+
+        if (reqId !== reqIdRef.current) return;
+
+        paginaRef.current = pagina;
+        setTotalResultados(total);
+        setTemMais(mais);
+
+        if (acrescentar) {
+          setDiscos((prev) => {
+            const vistos = new Set(prev.map((d) => d.codigo_api));
+            const novos = itens.filter((d) => !vistos.has(d.codigo_api));
+            return [...prev, ...novos];
+          });
+        } else {
+          setDiscos(itens);
+        }
+      } catch (e) {
+        if (e?.name === 'AbortError' || reqId !== reqIdRef.current) return;
+        if (!acrescentar) {
+          setErro(e?.message || 'Não foi possível carregar o catálogo.');
+          setDiscos([]);
+          setTemMais(false);
+          setTotalResultados(0);
+        }
+      } finally {
+        if (acrescentar) {
+          carregandoMaisRef.current = false;
+          setCarregandoMais(false);
+        } else if (reqId === reqIdRef.current) {
+          setCarregando(false);
+          setAtualizando(false);
+        }
+      }
+    },
+    []
+  );
 
   useEffect(() => {
-    carregarDiscos(termoAplicado, formatoAtivo);
+    carregarDiscos(termoAplicado, formatoAtivo, { pagina: 1, acrescentar: false });
     return () => {
       if (abortControllerRef.current) {
         abortControllerRef.current.abort();
@@ -76,7 +113,7 @@ export default function TelaCatalogo({ navigation }) {
   const aoBuscar = () => {
     const termo = termoDigitado.trim();
     if (termo === termoAplicado) {
-      carregarDiscos(termo, formatoAtivo);
+      carregarDiscos(termo, formatoAtivo, { pagina: 1, acrescentar: false });
     } else {
       setTermoAplicado(termo);
     }
@@ -85,14 +122,38 @@ export default function TelaCatalogo({ navigation }) {
   const aoLimpar = () => {
     setTermoDigitado('');
     if (termoAplicado === '') {
-      carregarDiscos('', formatoAtivo);
+      carregarDiscos('', formatoAtivo, { pagina: 1, acrescentar: false });
     } else {
       setTermoAplicado('');
     }
   };
 
+  const aoCarregarMais = () => {
+    if (!temMais || carregando || atualizando || carregandoMaisRef.current) return;
+    carregarDiscos(termoAplicado, formatoAtivo, {
+      pagina: paginaRef.current + 1,
+      acrescentar: true,
+    });
+  };
+
   const abrirDetalhes = (disco) => {
     navigation.navigate('Detalhes', { disco });
+  };
+
+  const subtitulo = termoAplicado
+    ? carregando
+      ? `Buscando "${termoAplicado}"...`
+      : `${discos.length} de ${totalResultados || discos.length} discos carregados`
+    : 'Catálogo histórico via Archive.org & Deezer';
+
+  const renderizarRodape = () => {
+    if (!carregandoMais) return null;
+    return (
+      <View style={styles.rodapeLista}>
+        <ActivityIndicator size="small" color="#A94B2B" />
+        <Text style={styles.textoRodape}>Carregando mais discos...</Text>
+      </View>
+    );
   };
 
   const renderizarConteudo = () => {
@@ -100,7 +161,7 @@ export default function TelaCatalogo({ navigation }) {
       return (
         <View style={styles.centro}>
           <ActivityIndicator size="large" color="#A94B2B" />
-          <Text style={styles.textoCarregando}>Consultando acervo no Archive.org...</Text>
+          <Text style={styles.textoCarregando}>Consultando acervo...</Text>
         </View>
       );
     }
@@ -112,7 +173,9 @@ export default function TelaCatalogo({ navigation }) {
           titulo="Erro ao carregar catálogo"
           subtitulo={erro}
           textoBotao="Tentar novamente"
-          aoPressionarBotao={() => carregarDiscos(termoAplicado, formatoAtivo)}
+          aoPressionarBotao={() =>
+            carregarDiscos(termoAplicado, formatoAtivo, { pagina: 1, acrescentar: false })
+          }
         />
       );
     }
@@ -140,8 +203,15 @@ export default function TelaCatalogo({ navigation }) {
         showsVerticalScrollIndicator={false}
         refreshing={atualizando}
         onRefresh={() =>
-          carregarDiscos(termoAplicado, formatoAtivo, { pullToRefresh: true })
+          carregarDiscos(termoAplicado, formatoAtivo, {
+            pullToRefresh: true,
+            pagina: 1,
+            acrescentar: false,
+          })
         }
+        onEndReached={aoCarregarMais}
+        onEndReachedThreshold={0.4}
+        ListFooterComponent={renderizarRodape}
       />
     );
   };
@@ -150,7 +220,7 @@ export default function TelaCatalogo({ navigation }) {
     <SafeAreaView style={styles.tela} edges={['top']}>
       <View style={styles.cabecalho}>
         <Text style={styles.tituloApp}>Acervo Discos — LPs & 78rpm</Text>
-        <Text style={styles.subtituloApp}>Catálogo histórico via Archive.org</Text>
+        <Text style={styles.subtituloApp}>{subtitulo}</Text>
         <BarraBusca
           valor={termoDigitado}
           aoMudarTexto={setTermoDigitado}
@@ -209,5 +279,16 @@ const styles = StyleSheet.create({
   textoCarregando: {
     fontSize: 14,
     color: '#6E5E50',
+  },
+  rodapeLista: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 14,
+  },
+  textoRodape: {
+    fontSize: 13,
+    color: '#736355',
   },
 });
