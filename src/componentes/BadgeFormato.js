@@ -1,11 +1,18 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { CORES } from '../theme/cores';
 
 export default function BadgeFormato({ formato }) {
   const eh78 = formato === '78rpm';
 
   return (
     <View style={[styles.badge, eh78 ? styles.badge78 : styles.badgeLp]}>
+      <Ionicons
+        name={eh78 ? 'radio-outline' : 'disc-outline'}
+        size={12}
+        color={eh78 ? CORES.primaria : CORES.ambar}
+      />
       <Text style={[styles.texto, eh78 ? styles.texto78 : styles.textoLp]}>
         {eh78 ? '78rpm' : 'LP'}
       </Text>
@@ -15,16 +22,19 @@ export default function BadgeFormato({ formato }) {
 
 const styles = StyleSheet.create({
   badge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 999,
     alignSelf: 'flex-start',
   },
   badgeLp: {
-    backgroundColor: '#E9DFD3',
+    backgroundColor: CORES.ambarFundo,
   },
   badge78: {
-    backgroundColor: '#F3DFD6',
+    backgroundColor: CORES.primariaSuave,
   },
   texto: {
     fontSize: 11,
@@ -32,9 +42,9 @@ const styles = StyleSheet.create({
     letterSpacing: 0.3,
   },
   textoLp: {
-    color: '#4B3A2C',
+    color: CORES.ambar,
   },
   texto78: {
-    color: '#993F22',
+    color: CORES.primaria,
   },
 });

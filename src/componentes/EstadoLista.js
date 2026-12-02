@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { CORES } from '../theme/cores';
 
 export default function EstadoLista({
   icone = 'disc-outline',
@@ -11,8 +12,10 @@ export default function EstadoLista({
 }) {
   return (
     <View style={styles.container}>
-      <View style={styles.circuloIcone}>
-        <Ionicons name={icone} size={34} color="#A94B2B" />
+      <View style={styles.circuloExterno}>
+        <View style={styles.circuloIcone}>
+          <Ionicons name={icone} size={32} color={CORES.primaria} />
+        </View>
       </View>
       <Text style={styles.titulo}>{titulo}</Text>
       {subtitulo ? <Text style={styles.subtitulo}>{subtitulo}</Text> : null}
@@ -30,41 +33,49 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 28,
+    paddingHorizontal: 32,
     paddingVertical: 40,
   },
-  circuloIcone: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
-    backgroundColor: '#F3E7DF',
+  circuloExterno: {
+    width: 88,
+    height: 88,
+    borderRadius: 44,
+    backgroundColor: CORES.superficieSecundaria,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 14,
+    marginBottom: 16,
+  },
+  circuloIcone: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: CORES.primariaSuave,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   titulo: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: '#231C16',
+    fontSize: 18,
+    fontWeight: '800',
+    color: CORES.textoPrincipal,
     textAlign: 'center',
     marginBottom: 6,
   },
   subtitulo: {
     fontSize: 14,
-    color: '#6E5E50',
+    color: CORES.textoSecundario,
     textAlign: 'center',
     lineHeight: 20,
-    marginBottom: 18,
+    marginBottom: 20,
   },
   botao: {
-    backgroundColor: '#A94B2B',
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-    borderRadius: 10,
+    backgroundColor: CORES.primaria,
+    paddingHorizontal: 22,
+    paddingVertical: 11,
+    borderRadius: 12,
   },
   textoBotao: {
-    color: '#FFFFFF',
+    color: CORES.branco,
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '700',
   },
 });

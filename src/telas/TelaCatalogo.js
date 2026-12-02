@@ -2,16 +2,49 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  ScrollView,
   StyleSheet,
   Text,
+  TouchableOpacity,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import BarraBusca from '../componentes/BarraBusca';
 import CardDisco from '../componentes/CardDisco';
 import EstadoLista from '../componentes/EstadoLista';
 import SeletorFormato from '../componentes/SeletorFormato';
 import { FORMATOS, buscarDiscosPaginado } from '../services/archiveApi';
+import { CORES, SOMBRA_CARD } from '../theme/cores';
+
+const SUGESTOES_RAPIDAS = [
+  'Tião Carreiro',
+  'Zé Carreiro e Carreirinho',
+  'Tonico e Tinoco',
+  'Cartola',
+  'Miles Davis',
+  'Noel Rosa',
+];
+
+function EsqueletoCatalogo() {
+  return (
+    <View style={styles.lista}>
+      {[0, 1, 2, 3, 4].map((idx) => (
+        <View key={idx} style={styles.esqueletoCard}>
+          <View style={styles.esqueletoCapa} />
+          <View style={styles.esqueletoCorpo}>
+            <View style={[styles.esqueletoLinha, { width: '82%' }]} />
+            <View style={[styles.esqueletoLinha, { width: '54%', height: 12 }]} />
+            <View style={styles.esqueletoBadges}>
+              <View style={styles.esqueletoPill} />
+              <View style={[styles.esqueletoPill, { width: 42 }]} />
+            </View>
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
 
 export default function TelaCatalogo({ navigation }) {
   const [termoDigitado, setTermoDigitado] = useState('');
@@ -119,6 +152,16 @@ export default function TelaCatalogo({ navigation }) {
     }
   };
 
+  const aoSelecionarSugestao = (sugestao) => {
+    if (termoAplicado.toLowerCase() === sugestao.toLowerCase()) {
+      setTermoDigitado('');
+      setTermoAplicado('');
+      return;
+    }
+    setTermoDigitado(sugestao);
+    setTermoAplicado(sugestao);
+  };
+
   const aoLimpar = () => {
     setTermoDigitado('');
     if (termoAplicado === '') {
@@ -143,27 +186,33 @@ export default function TelaCatalogo({ navigation }) {
   const subtitulo = termoAplicado
     ? carregando
       ? `Buscando "${termoAplicado}"...`
-      : `${discos.length} de ${totalResultados || discos.length} discos carregados`
-    : 'Catálogo histórico via Archive.org & Deezer';
+      : `${discos.length} de ${totalResultados || discos.length} discos encontrados`
+    : 'Acervo histórico no Archive.org & Deezer';
 
   const renderizarRodape = () => {
-    if (!carregandoMais) return null;
-    return (
-      <View style={styles.rodapeLista}>
-        <ActivityIndicator size="small" color="#A94B2B" />
-        <Text style={styles.textoRodape}>Carregando mais discos...</Text>
-      </View>
-    );
+    if (carregandoMais) {
+      return (
+        <View style={styles.rodapeLista}>
+          <ActivityIndicator size="small" color={CORES.primaria} />
+          <Text style={styles.textoRodape}>Carregando mais discos...</Text>
+        </View>
+      );
+    }
+    if (!temMais && discos.length > 0) {
+      return (
+        <View style={styles.rodapeLista}>
+          <Text style={styles.textoRodape}>
+            {discos.length} {discos.length === 1 ? 'disco exibido' : 'discos exibidos'}
+          </Text>
+        </View>
+      );
+    }
+    return null;
   };
 
   const renderizarConteudo = () => {
     if (carregando) {
-      return (
-        <View style={styles.centro}>
-          <ActivityIndicator size="large" color="#A94B2B" />
-          <Text style={styles.textoCarregando}>Consultando acervo...</Text>
-        </View>
-      );
+      return <EsqueletoCatalogo />;
     }
 
     if (erro) {
@@ -185,7 +234,7 @@ export default function TelaCatalogo({ navigation }) {
         <EstadoLista
           icone="disc-outline"
           titulo="Nenhum disco encontrado"
-          subtitulo="Tente outro termo de busca ou altere o filtro de formato."
+          subtitulo="Tente outro artista ou altere o filtro de formato para Todos."
           textoBotao={termoAplicado ? 'Limpar busca' : undefined}
           aoPressionarBotao={termoAplicado ? aoLimpar : undefined}
         />
@@ -201,6 +250,8 @@ export default function TelaCatalogo({ navigation }) {
         )}
         contentContainerStyle={styles.lista}
         showsVerticalScrollIndicator={false}
+        keyboardDismissMode="on-drag"
+        keyboardShouldPersistTaps="handled"
         refreshing={atualizando}
         onRefresh={() =>
           carregarDiscos(termoAplicado, formatoAtivo, {
@@ -219,18 +270,50 @@ export default function TelaCatalogo({ navigation }) {
   return (
     <SafeAreaView style={styles.tela} edges={['top']}>
       <View style={styles.cabecalho}>
-        <Text style={styles.tituloApp}>Acervo Discos — LPs & 78rpm</Text>
-        <Text style={styles.subtituloApp}>{subtitulo}</Text>
+        <View style={styles.marcaLinha}>
+          <View style={styles.iconeMarca}>
+            <Ionicons name="disc" size={20} color={CORES.branco} />
+          </View>
+          <View style={styles.marcaTextos}>
+            <Text style={styles.tituloApp}>Acervo Discos</Text>
+            <Text style={styles.subtituloApp}>{subtitulo}</Text>
+          </View>
+        </View>
+
         <BarraBusca
           valor={termoDigitado}
           aoMudarTexto={setTermoDigitado}
           aoBuscar={aoBuscar}
           aoLimpar={aoLimpar}
         />
+
         <SeletorFormato
           formatoAtivo={formatoAtivo}
           aoSelecionar={setFormatoAtivo}
         />
+
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={styles.sugestoesLinha}
+        >
+          {SUGESTOES_RAPIDAS.map((item) => {
+            const ativo = termoAplicado.toLowerCase() === item.toLowerCase();
+            return (
+              <TouchableOpacity
+                key={item}
+                style={[styles.chipSugestao, ativo && styles.chipSugestaoAtivo]}
+                onPress={() => aoSelecionarSugestao(item)}
+                activeOpacity={0.75}
+              >
+                <Text style={[styles.textoChip, ativo && styles.textoChipAtivo]}>
+                  {item}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
       </View>
 
       <View style={styles.conteudo}>{renderizarConteudo()}</View>
@@ -241,26 +324,68 @@ export default function TelaCatalogo({ navigation }) {
 const styles = StyleSheet.create({
   tela: {
     flex: 1,
-    backgroundColor: '#F7F2EC',
+    backgroundColor: CORES.fundo,
   },
   cabecalho: {
     paddingHorizontal: 16,
     paddingTop: 10,
     paddingBottom: 12,
     gap: 10,
-    backgroundColor: '#F7F2EC',
+    backgroundColor: CORES.fundo,
     borderBottomWidth: 1,
-    borderBottomColor: '#E8DFD4',
+    borderBottomColor: CORES.borda,
+  },
+  marcaLinha: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  iconeMarca: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: CORES.primaria,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  marcaTextos: {
+    flex: 1,
   },
   tituloApp: {
-    fontSize: 20,
+    fontSize: 21,
     fontWeight: '800',
-    color: '#231C16',
+    color: CORES.textoPrincipal,
+    letterSpacing: -0.3,
   },
   subtituloApp: {
-    fontSize: 13,
-    color: '#736355',
-    marginTop: -6,
+    fontSize: 12,
+    color: CORES.textoSecundario,
+    fontWeight: '500',
+    marginTop: 1,
+  },
+  sugestoesLinha: {
+    gap: 7,
+    paddingRight: 8,
+  },
+  chipSugestao: {
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: CORES.superficie,
+    borderWidth: 1,
+    borderColor: CORES.borda,
+  },
+  chipSugestaoAtivo: {
+    backgroundColor: CORES.primariaSuave,
+    borderColor: CORES.primaria,
+  },
+  textoChip: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: CORES.textoSecundario,
+  },
+  textoChipAtivo: {
+    color: CORES.primaria,
   },
   conteudo: {
     flex: 1,
@@ -268,17 +393,6 @@ const styles = StyleSheet.create({
   lista: {
     padding: 16,
     gap: 12,
-  },
-  centro: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 12,
-    padding: 24,
-  },
-  textoCarregando: {
-    fontSize: 14,
-    color: '#6E5E50',
   },
   rodapeLista: {
     flexDirection: 'row',
@@ -288,7 +402,45 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
   },
   textoRodape: {
-    fontSize: 13,
-    color: '#736355',
+    fontSize: 12,
+    fontWeight: '600',
+    color: CORES.textoSuave,
+  },
+  esqueletoCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: CORES.superficie,
+    borderRadius: 16,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: CORES.borda,
+    gap: 12,
+    ...SOMBRA_CARD,
+  },
+  esqueletoCapa: {
+    width: 78,
+    height: 78,
+    borderRadius: 12,
+    backgroundColor: CORES.superficieSecundaria,
+  },
+  esqueletoCorpo: {
+    flex: 1,
+    gap: 8,
+  },
+  esqueletoLinha: {
+    height: 14,
+    borderRadius: 6,
+    backgroundColor: CORES.superficieSecundaria,
+  },
+  esqueletoBadges: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 2,
+  },
+  esqueletoPill: {
+    width: 56,
+    height: 18,
+    borderRadius: 999,
+    backgroundColor: CORES.superficieSecundaria,
   },
 });

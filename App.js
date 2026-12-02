@@ -6,6 +6,7 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { inicializarBanco } from './src/database/favoritosDb';
+import { CORES } from './src/theme/cores';
 import TelaCatalogo from './src/telas/TelaCatalogo';
 import TelaDetalhes from './src/telas/TelaDetalhes';
 import TelaFavoritos from './src/telas/TelaFavoritos';
@@ -18,11 +19,20 @@ function AbasPrincipais() {
     <Tab.Navigator
       screenOptions={({ route }) => ({
         headerShown: false,
-        tabBarActiveTintColor: '#A94B2B',
-        tabBarInactiveTintColor: '#8B7B6B',
+        tabBarActiveTintColor: CORES.primaria,
+        tabBarInactiveTintColor: CORES.textoSuave,
+        tabBarLabelStyle: {
+          fontSize: 12,
+          fontWeight: '700',
+          marginBottom: 2,
+        },
         tabBarStyle: {
-          backgroundColor: '#FFFFFF',
-          borderTopColor: '#E8DFD4',
+          backgroundColor: CORES.superficie,
+          borderTopColor: CORES.borda,
+          borderTopWidth: 1,
+          height: 62,
+          paddingTop: 6,
+          paddingBottom: 6,
         },
         tabBarIcon: ({ focused, color, size }) => {
           const icone =
@@ -56,9 +66,12 @@ export default function App() {
         <StatusBar style="dark" />
         <Stack.Navigator
           screenOptions={{
-            headerStyle: { backgroundColor: '#F7F2EC' },
-            headerTintColor: '#231C16',
-            headerTitleStyle: { fontWeight: '700' },
+            headerStyle: { backgroundColor: CORES.fundo },
+            headerTintColor: CORES.textoPrincipal,
+            headerShadowVisible: false,
+            headerBackTitleVisible: false,
+            headerTitleStyle: { fontWeight: '800', fontSize: 17 },
+            contentStyle: { backgroundColor: CORES.fundo },
           }}
         >
           <Stack.Screen

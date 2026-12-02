@@ -9,18 +9,18 @@ Aplicativo mobile em **React Native + Expo (SDK 58)** para explorar acervos hist
 ## Funcionalidades
 
 - **Catálogo online (`TelaCatalogo`)**
-  - Listagem em `FlatList` com capas, título, artista, ano, etiqueta de formato (`LP` ou `78rpm`) e paginação contínua ao rolar a lista.
-  - Busca ampla combinando gravações históricas do **Archive.org** (sem trava restritiva na pesquisa) e discografias completas via API pública do **Deezer**, com sanitização de operadores Lucene reservados (`AND`, `OR`, `NOT`, `TO`).
-  - Filtro rápido por formato (**Todos**, **LP** e **78rpm** — incluindo a coleção histórica *George Blood*).
-  - *Pull-to-refresh* e estados dedicados de carregamento, lista vazia e erro com botão para tentar novamente.
+  - Listagem em `FlatList` com capas em alta definição, título, artista, ano, etiqueta de formato (`LP` ou `78rpm`), origem (`Archive.org` ou `Deezer`) e paginação contínua ao rolar a lista.
+  - Busca ampla combinando gravações históricas do **Archive.org** (sem trava restritiva na pesquisa) e discografias completas via API pública do **Deezer**, com sanitização de operadores Lucene reservados (`AND`, `OR`, `NOT`, `TO`) e chips de sugestão rápida.
+  - Filtro rápido por formato (**Todos**, **LPs** e **78rpm** — incluindo a coleção histórica *George Blood*).
+  - Carregamento em *skeleton*, *pull-to-refresh* e estados dedicados de lista vazia e erro com botão para tentar novamente.
 - **Detalhes do disco (`TelaDetalhes`)**
-  - Exibição da capa em alta resolução (com *placeholder* estilizado de vinil quando a imagem não estiver disponível).
-  - Selo/coleção, ano, descrição tratada (remoção de HTML e decodificação de entidades) e lista de faixas de áudio deduplicadas com duração.
-  - Botão de **Favoritar / Remover dos Favoritos** sincronizado com o SQLite local.
+  - Capa em destaque com sombra e *placeholder* estilizado de vinil quando a imagem não estiver disponível.
+  - Selo/coleção, ano, origem, descrição tratada (remoção de HTML e decodificação de entidades) e lista de faixas de áudio deduplicadas com numeração e duração.
+  - Botão de **Favoritar / Salvo nos Favoritos** sincronizado com o SQLite local, além de botões para **compartilhar** o disco e abrir a página original no navegador.
   - Suporte **offline**: ao abrir um item salvo pelos Favoritos sem internet, o app exibe os metadados e faixas armazenados localmente.
 - **Meus Favoritos (`TelaFavoritos`)**
   - Persistência local em **SQLite** (`expo-sqlite`) com atualização automática ao retornar para a aba (`useFocusEffect`).
-  - Contagem de discos salvos, abertura da tela de detalhes e exclusão direta pelo card.
+  - Busca e filtro por formato *offline* dentro dos discos salvos, confirmação antes de excluir e atalho direto para explorar o catálogo quando vazio.
 
 ---
 
@@ -58,9 +58,11 @@ acervo-discos/
 │   ├── services/
 │   │   └── archiveApi.js         # Consultas ao Archive.org, sanitização Lucene e normalização
 │   └── telas/
-│       ├── TelaCatalogo.js       # Aba principal de busca e catálogo
-│       ├── TelaDetalhes.js       # Detalhes completos, faixas e toggle de favorito
-│       └── TelaFavoritos.js      # Aba de discos salvos localmente
+│       ├── TelaCatalogo.js       # Aba principal de busca, sugestões e catálogo
+│       ├── TelaDetalhes.js       # Detalhes completos, faixas, compartilhamento e favorito
+│       └── TelaFavoritos.js      # Aba de discos salvos localmente com filtro offline
+│   └── theme/
+│       └── cores.js              # Paleta de cores e sombras do tema vinil/papel
 └── tests/
     ├── archiveApi.test.mjs       # Testes unitários e de integração da API
     └── favoritosDb.test.mjs      # Testes do CRUD SQLite em memória
